@@ -1,0 +1,9 @@
+// The root file of the compression package: the Arabic spellings of its modules.
+
+module bzip2 { ar: بي_زيب2 };
+module deflate { ar: ديفليت };
+module gzip { ar: جي_زيب };
+module lz4 { ar: إل_زد4 };
+module lzma { ar: إل_زد_إم_إيه };
+module xz { ar: إكس_زد };
+module zstd { ar: زد_ستد };

@@ -1,0 +1,21 @@
+[package]
+name = "compression"
+version = "0.1.2"
+description = "DEFLATE, gzip, bzip2, LZ4, LZMA, XZ and Zstandard"
+license = "MIT"
+repository = "https://github.com/supax0/compression"
+
+[package.names]
+ar = "ضغط"
+
+[dependencies]
+checksum = "0.1.2"
+crypto = "0.1.2"
+data_encoding = "0.1.2"
+xxhash = "0.1.2"
+
+[dev-dependencies]
+fuzz = "0.1.2"
+
+[lib]
+path = "src/compression.sn"
