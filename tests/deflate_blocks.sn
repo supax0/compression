@@ -1,0 +1,112 @@
+// DEFLATE, gzip, LZMA and Zstandard over whole inputs. zlib 1.3, liblzma and
+// zstd wrote the compressed inputs, through CPython 3.13 and the zstd tool.
+import std.debug.assert;
+import std.text.from_bytes;
+import compression.deflate;
+import compression.gzip;
+import compression.lz4;
+import compression.lzma;
+import compression.zstd;
+
+@@test
+def blocks_written_by_zlib(): unit {
+    let nothing: vector u8 = [0x03, 0x00];
+    match deflate_decompress(&nothing) with | result.ok(back) -> { assert(length(back) == 0); } | result.err(_) -> { assert(false); };
+    let run: vector u8 = [0x4B, 0x4C, 0xA4, 0x3D, 0x00, 0x00];
+    match deflate_decompress_limited(&run, 100) with
+    | result.err(_) -> { assert(false); }
+    | result.ok(back) -> { assert(length(back) == 100); for b in &back { assert(*b == 0x61); }; };
+    match deflate_decompress_limited(&run, 99) with | result.err(deflate_error.output_limit_exceeded) -> { } | _ -> { assert(false); };
+    // A stream inside other bytes: where it ends is told.
+    let inside: vector u8 = [0xFF, 0xCB, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0xFF, 0xFF];
+    match deflate_decompress_from(&inside, 1) with
+    | result.err(_) -> { assert(false); }
+    | result.ok(found) -> { assert(found.البايتات == bytes_from_text("hello") && found.المستهلك == 7); };
+    match deflate_decompress_from_limited(&inside, 1, 4) with | result.err(deflate_error.output_limit_exceeded) -> { } | _ -> { assert(false); };
+    match deflate_decompress_from(&inside, 10) with | result.err(deflate_error.unexpected_end) -> { } | _ -> { assert(false); };
+}
+
+@@test
+def malformed_blocks(): unit {
+    // RFC 1951 3.2.3 and 3.2.4: the reserved type, a stored length without
+    // its complement, and a distance before the start of the output.
+    match deflate_decompress(&[0x07]) with | result.err(deflate_error.reserved_block_type) -> { } | _ -> { assert(false); };
+    match deflate_decompress(&[0x01, 0x01, 0x00, 0x00, 0x00, 0x61]) with | result.err(deflate_error.invalid_stored_block) -> { } | _ -> { assert(false); };
+    match deflate_decompress(&[0x01, 0x01, 0x00, 0xFE, 0xFF, 0x61]) with | result.ok(back) -> { assert(length(back) == 1 && back[0] == 0x61); } | result.err(_) -> { assert(false); };
+    match deflate_decompress(&[0x03, 0x02]) with | result.err(deflate_error.invalid_distance) -> { } | _ -> { assert(false); };
+}
+
+def sample(size: int): vector u8 {
+    let out: mutable vector u8 = [];
+    for i in 0..size { append(out, ((i * i / 7 + i) % 251) as u8); };
+    return out;
+}
+
+@@test
+def one_compressor_for_many_inputs(): unit {
+    let packer: mutable deflate_compressor = deflate_compressor_new();
+    let sizes: vector int = [0, 1, 2, 3, 258, 70000, 5];
+    for size in &sizes {
+        let input: vector u8 = sample(*size);
+        let out: mutable vector u8 = [];
+        deflate_compress_into(&mutable packer, &input, &mutable out);
+        // What went before leaves no mark.
+        assert(out == deflate_compress(&input));
+        match deflate_decompress(&out) with | result.ok(back) -> { assert(back == input); } | result.err(_) -> { assert(false); };
+    };
+}
+
+@@test
+def gzip_carries_the_time(): unit {
+    let theirs: vector u8 = [0x1F, 0x8B, 0x08, 0x00, 0x04, 0x03, 0x02, 0x01, 0x02, 0xFF, 0xCB, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x86, 0xA6, 0x10, 0x36, 0x05, 0x00, 0x00, 0x00];
+    match gzip_decompress(&theirs) with | result.ok(back) -> { assert(back == bytes_from_text("hello")); } | result.err(_) -> { assert(false); };
+    let ours: vector u8 = gzip_compress_with_mtime(&bytes_from_text("hello"), 0x01020304);
+    // RFC 1952 2.3: the four bytes of MTIME, then the CRC and size at the end.
+    for i in 0..8 { assert(ours[i as uint] == theirs[i as uint]); };
+    let end: uint = length(ours) as uint;
+    for i in 1..9 { assert(ours[end - (i as uint)] == theirs[25 - (i as uint)]); };
+    let packer: mutable gzip_compressor = gzip_compressor_new();
+    let twice: mutable vector u8 = [];
+    gzip_compress_into(&mutable packer, &bytes_from_text("hello"), &mutable twice, 0x01020304);
+    assert(twice == ours);
+    gzip_compress_into(&mutable packer, &bytes_from_text("!"), &mutable twice, 0);
+    // Two members one after the other are one text.
+    match gzip_decompress(&twice) with | result.ok(back) -> { assert(back == bytes_from_text("hello!")); } | result.err(_) -> { assert(false); };
+}
+
+@@test
+def lzma_alone_and_its_dictionary(): unit {
+    let packed: vector u8 = [0x5D, 0x00, 0x00, 0x80, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x34, 0x19, 0x49, 0xEE, 0x8D, 0xE9, 0x4F, 0x7F, 0x35, 0xC5, 0xA3, 0xFF, 0xFF, 0x78, 0xA4, 0x00, 0x00];
+    match lzma_decompress_limited(&packed, 17) with | result.ok(back) -> { assert(back == bytes_from_text("hello hello hello")); } | result.err(_) -> { assert(false); };
+    match lzma_decompress_limited(&packed, 16) with | result.err(lzma_error.output_limit_exceeded) -> { } | _ -> { assert(false); };
+    // The .xz file format 5.3.1: 4 KiB, 6 KiB, 8 KiB, ... 4 GiB - 1.
+    let codes: vector uint = [0, 1, 2, 3, 24, 40];
+    let sizes: vector uint = [4096, 6144, 8192, 12288, 16777216, 4294967295];
+    for i in 0..6 {
+        match lzma2_dictionary_size(codes[i as uint]) with | result.ok(size) -> { assert(size == sizes[i as uint]); } | result.err(_) -> { assert(false); };
+        assert(lzma2_dictionary_property(sizes[i as uint]) == codes[i as uint]);
+    };
+    assert(lzma2_dictionary_property(4097) == 1 && lzma2_dictionary_property(0) == 0);
+    match lzma2_dictionary_size(41) with | result.err(lzma_error.bad_properties) -> { } | _ -> { assert(false); };
+}
+
+@@test
+def zstd_with_limits(): unit {
+    let hello: vector u8 = [0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x58, 0x29, 0x00, 0x00, 0x68, 0x65, 0x6C, 0x6C, 0x6F];
+    let none: vector u8 = [];
+    match zstd_decompress_with_options(&hello, &none, 5, zstd_default_max_window()) with | result.ok(back) -> { assert(back == bytes_from_text("hello")); } | result.err(_) -> { assert(false); };
+    match zstd_decompress_with_options(&hello, &none, 4, zstd_default_max_window()) with | result.err(zstd_error.output_limit_exceeded) -> { } | _ -> { assert(false); };
+    // A window of 128 MiB is asked for (window descriptor 0x88).
+    let wide: vector u8 = [0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x88, 0x64, 0x00, 0x00, 0x10, 0x00, 0x00, 0x02, 0x00, 0xE9, 0xFF, 0x37, 0x73, 0xE0, 0x01, 0x2C, 0x02, 0x00, 0x10, 0x00, 0x03, 0x9F, 0x04, 0x00];
+    match zstd_decompress_with_options(&wide, &none, 300000, 134217728) with
+    | result.err(_) -> { assert(false); }
+    | result.ok(back) -> { assert(length(back) == 300000); for b in &back { assert(*b == 0); }; };
+    match zstd_decompress_with_options(&wide, &none, 300000, 134217727) with | result.err(zstd_error.window_too_large) -> { } | _ -> { assert(false); };
+}
+
+@@test
+def block_sizes_of_lz4(): unit {
+    // LZ4 frame format, the table of the BD byte.
+    let sizes: vector uint = [65536, 262144, 1048576, 4194304];
+    for i in 0..4 { assert(lz4_block_size((i + 4) as uint) == sizes[i as uint]); };
+}
