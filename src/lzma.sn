@@ -14,7 +14,7 @@
 // cut into chunks of at most 2 MiB uncompressed and 64 KiB compressed; a chunk
 // that does not shrink is stored uncompressed.
 
-استورد المكتبة.عمليات.انهيار;
+استورد المكتبة.إطلاق_الانهيار;
 
 @@اشتق(نسخ، استنساخ)
 عام تعداد خطأ_إل_زد_إم_إيه {

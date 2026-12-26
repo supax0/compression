@@ -1,7 +1,7 @@
 // Compress and decompress bytes: deflate_roundtrip.
-import std.io.println;
-import std.text.number;
-import std.text.from_bytes;
+import std.io.stdio.println;
+import std.string.number;
+import std.string.from_bytes;
 import compression.deflate;
 
 def main(): int {

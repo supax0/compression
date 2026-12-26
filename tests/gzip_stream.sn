@@ -3,7 +3,7 @@
 // a file name, decode as one stream fed whole or a byte at a time. The
 // decoder checks each trailer's CRC-32 and size, holds its limit across
 // members, and refuses a stream cut short, also an empty one.
-import std.debug.assert;
+import std.panicking;
 import compression.gzip;
 import checksum;
 

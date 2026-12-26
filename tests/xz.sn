@@ -4,7 +4,7 @@
 // own .xz, .lzma and raw LZMA2 output round-trips; damaged streams (magic,
 // header CRC, data check, truncation, an output limit, bit flips) end with
 // errors.
-import std.debug.assert;
+import std.panicking;
 import data_encoding.hex;
 import fuzz.core;
 import checksum;

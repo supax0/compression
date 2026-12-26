@@ -3,10 +3,10 @@
 // dictionary, concatenated and skippable frames; the compressor's own frames
 // round-trip; malformed frames (truncated, bad magic, wrong checksum, a
 // window over the limit, an output limit, bit flips) end with errors.
-import std.debug.assert;
+import std.panicking;
 import data_encoding.hex;
-import std.text.from_bytes;
-import std.text.number;
+import std.string.from_bytes;
+import std.string.number;
 import fuzz.core;
 import xxhash.xxh64;
 import compression.zstd;

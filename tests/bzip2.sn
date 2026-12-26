@@ -4,10 +4,10 @@
 // streams. CRC-32/BZIP2 matches its check value. Corrupt input fails with
 // the right error: magic, block CRC, stream CRC, the randomised bit, a
 // truncated stream, and the output limit.
-import std.debug.assert;
+import std.panicking;
 import compression.bzip2;
 import data_encoding.hex;
-import std.text.from_bytes;
+import std.string.from_bytes;
 
 def joined(parts: &vector string): string {
     let all: mutable vector u8 = [];

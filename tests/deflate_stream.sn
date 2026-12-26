@@ -5,7 +5,7 @@
 // an output past the limit are errors. The encoder writes a stream in
 // pieces of any size: a flush makes the output so far decode to the input
 // so far, and its blocks reach back into earlier blocks for matches.
-import std.debug.assert;
+import std.panicking;
 import compression.deflate;
 import data_encoding.hex;
 
